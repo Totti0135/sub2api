@@ -53,7 +53,7 @@ func TestClaudeAccountTestAPIKeyUsesStandardAPI(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			account := &Account{Platform: PlatformAnthropic, Type: AccountTypeAPIKey, Credentials: tt.credentials}
-			payload, err := createClaudeAccountTestPayload(account, "claude-fable-5-2")
+			payload, err := createClaudeAccountTestPayload(account, "claude-fable-5-2", "")
 			require.NoError(t, err)
 			require.Equal(t, "claude-fable-5-2", payload["model"])
 			require.Equal(t, true, payload["stream"])
@@ -92,7 +92,7 @@ func TestClaudeAccountTestThirdPartyRelayAPIKeyPreservesClaudeCode(t *testing.T)
 				Type:        AccountTypeAPIKey,
 				Credentials: map[string]any{"base_url": baseURL},
 			}
-			payload, err := createClaudeAccountTestPayload(account, "claude-sonnet-4-6")
+			payload, err := createClaudeAccountTestPayload(account, "claude-sonnet-4-6", "")
 			require.NoError(t, err)
 			require.Contains(t, payload, "metadata")
 			require.Contains(t, payload, "system")
@@ -121,7 +121,7 @@ func TestClaudeAccountTestThirdPartyRelayAPIKeyPreservesClaudeCode(t *testing.T)
 
 func TestClaudeAccountTestOAuthPreservesClaudeCode(t *testing.T) {
 	account := &Account{Platform: PlatformAnthropic, Type: AccountTypeOAuth}
-	payload, err := createClaudeAccountTestPayload(account, "claude-fable-5-2")
+	payload, err := createClaudeAccountTestPayload(account, "claude-fable-5-2", "")
 	require.NoError(t, err)
 	require.Contains(t, payload, "metadata")
 	require.Contains(t, payload, "system")
@@ -217,7 +217,7 @@ func TestClaudeConnectionTestUsesBetaPolicy(t *testing.T) {
 				model = "claude-sonnet-4-6"
 			}
 			c, rec := newTestContext()
-			err = svc.testClaudeAccountConnection(c, account, model)
+			err = svc.testClaudeAccountConnection(c, account, model, "")
 			if tc.wantError != "" {
 				require.ErrorContains(t, err, tc.wantError)
 				require.Contains(t, rec.Body.String(), tc.wantError)
@@ -247,7 +247,7 @@ func TestAccountTestService_ClaudeConnectionTest_OfficialVsRelayEndToEnd(t *test
 		svc := &AccountTestService{cfg: &config.Config{}, httpUpstream: upstream}
 		c, rec := newTestContext()
 
-		require.NoError(t, svc.testClaudeAccountConnection(c, account, "claude-sonnet-4-6"))
+		require.NoError(t, svc.testClaudeAccountConnection(c, account, "claude-sonnet-4-6", ""))
 		require.Contains(t, rec.Body.String(), `"success":true`)
 		require.NotNil(t, upstream.lastReq)
 		require.Equal(t, "https://api.anthropic.com/v1/messages?beta=true", upstream.lastReq.URL.String())
@@ -275,7 +275,7 @@ func TestAccountTestService_ClaudeConnectionTest_OfficialVsRelayEndToEnd(t *test
 		svc := &AccountTestService{cfg: &config.Config{}, httpUpstream: upstream}
 		c, rec := newTestContext()
 
-		require.NoError(t, svc.testClaudeAccountConnection(c, account, "claude-sonnet-4-6"))
+		require.NoError(t, svc.testClaudeAccountConnection(c, account, "claude-sonnet-4-6", ""))
 		require.Contains(t, rec.Body.String(), `"success":true`)
 		require.NotNil(t, upstream.lastReq)
 		require.Equal(t, "https://cc-relay.example.com/v1/messages?beta=true", upstream.lastReq.URL.String())
@@ -304,7 +304,7 @@ func TestAccountTestService_ClaudeConnectionTest_OfficialVsRelayEndToEnd(t *test
 		svc := &AccountTestService{cfg: &config.Config{}, httpUpstream: upstream}
 		c, rec := newTestContext()
 
-		require.NoError(t, svc.testClaudeAccountConnection(c, account, "claude-sonnet-4-6"))
+		require.NoError(t, svc.testClaudeAccountConnection(c, account, "claude-sonnet-4-6", ""))
 		require.Contains(t, rec.Body.String(), `"success":true`)
 		require.NotNil(t, upstream.lastReq)
 		require.Equal(t, testClaudeAPIURL, upstream.lastReq.URL.String())
