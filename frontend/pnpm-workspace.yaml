@@ -1,16 +1,14 @@
 packages:
   - '.'
 
-overrides:
-  js-cookie: 3.0.7
-  form-data@<4.0.6: '>=4.0.6'
-  postcss@<8.5.18: '>=8.5.18'
-  dompurify@<3.5.0: '>=3.5.0'
-  source-map-js@<1.2.2: '>=1.2.2'
-  follow-redirects@<1.16.2: '>=1.16.2'
-  decode-uri-component@<0.5.1: '>=0.5.1'
-  parse5@<8.1.1: '>=8.1.1'
-  es-toolkit@<1.53.1: ^1.53.1
+# NOTE: dependency-version overrides live in frontend/package.json's
+# top-level "pnpm.overrides" field instead of here. The pnpm@9 pinned by
+# the Dockerfiles (and by CI) only reads overrides from package.json --
+# declaring the same overrides here too makes `pnpm install
+# --frozen-lockfile` fail with ERR_PNPM_LOCKFILE_CONFIG_MISMATCH under
+# pnpm@9, because it computes "current overrides" as empty (not reading
+# this file's overrides key, a newer-pnpm-only feature) while the
+# lockfile has 9 entries recorded. Keep overrides in package.json only.
 
 allowBuilds:
   esbuild: true
