@@ -29,7 +29,13 @@ WORKDIR /app/frontend
 RUN corepack enable && corepack prepare pnpm@9 --activate
 
 # Install dependencies first (better caching)
-COPY frontend/package.json frontend/pnpm-lock.yaml ./
+# pnpm-workspace.yaml carries our custom-fork pnpm.overrides / allowBuilds
+# settings (moved there because this pnpm version no longer reads the
+# "pnpm" field in package.json) -- it must be present here, not just in the
+# later full `COPY frontend/ ./`, or `pnpm install --frozen-lockfile` sees
+# an empty overrides config and fails with ERR_PNPM_LOCKFILE_CONFIG_MISMATCH
+# against the lockfile's recorded overrides.
+COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
 RUN --mount=type=cache,id=sub2api-pnpm-store,target=/root/.local/share/pnpm/store \
     if [ -n "${NPM_CONFIG_REGISTRY}" ]; then pnpm config set registry "${NPM_CONFIG_REGISTRY}"; fi && \
     pnpm install --frozen-lockfile --prefer-offline
