@@ -131,3 +131,66 @@ frontend/pnpm-lock.yaml` 还原。只保留了必要的 `frontend/pnpm-workspace
 
 **结论：以后升级依赖版本（含安全补丁）要单独开一次 PR,明确看 diff,不要和功能开发混在一起,
 更不要图省事用 `--no-frozen-lockfile` 之后直接把整份 lockfile diff 提交。**
+
+## 2026-12-25: vps-new deployed on custom fork image (item 4 complete)
+
+Deployed `ghcr.io/totti0135/sub2api@sha256:37f3aee3d64d7a821491249a647790aba994a2cf875793d5f7f30857f589af60`
+(built from `custom-main` commit `82b9e52c7` by the `Build & publish custom fork image` Action) to `vps-new`
+(SSH alias `new-vps`, `/opt/sub2api-deploy`).
+
+Steps taken (repeatable runbook for future updates):
+
+1. Merge/land the change into `custom-main` and push. This triggers `.github/workflows/custom-image.yml`,
+   which builds the root `Dockerfile` (linux/amd64) and pushes to `ghcr.io/totti0135/sub2api` tagged
+   `:latest` and `:custom-main-<short-sha>`.
+2. Wait for the Action to finish: `gh run watch <run-id> --repo Totti0135/sub2api --exit-status`
+   (or check the Actions tab). The frontend build (pnpm) + Go build + docker buildx push together take
+   roughly 6 minutes.
+3. GHCR package visibility: confirmed **publicly pullable** — `docker pull ghcr.io/totti0135/sub2api:latest`
+   succeeded on vps-new with no `docker login`. If this ever changes (GitHub sometimes defaults new
+   container packages to private), either flip visibility to public in GitHub web UI
+   (repo → Packages → sub2api → Package settings → Change visibility), or `docker login ghcr.io` on
+   vps-new with a PAT that has the `read:packages` scope (our current `gh` token does not have it).
+4. On vps-new: `ssh new-vps`, then `cd /opt/sub2api-deploy`.
+5. Pull the new image and resolve its digest:
+   `docker pull ghcr.io/totti0135/sub2api:latest`
+   `docker inspect ghcr.io/totti0135/sub2api:latest --format '{{index .RepoDigests 0}}'`
+6. Back up the compose file, then pin the `sub2api` service's `image:` line to that digest (keeping the
+   same digest-pinning style already used for postgres/redis — avoids silent drift from `:latest` moving):
+   `cp docker-compose.yml docker-compose.yml.bak-$(date +%Y%m%d-%H%M%S)`
+   `sed -i 's|image: ghcr.io/totti0135/sub2api@sha256:.*|image: ghcr.io/totti0135/sub2api@sha256:<new-digest>|' docker-compose.yml`
+7. `docker compose up -d sub2api` (postgres/redis untouched, container is recreated in place).
+8. Verify: `docker ps` shows `sub2api ... Up ... (healthy)`; `docker logs sub2api --tail 50` shows a clean
+   boot (no panics, `Server started on [::]:8080`); `curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/`
+   returns `200`.
+9. **Always manually spot-check the actual feature in the browser** (e.g. open Account Management → an
+   account → the new model-fingerprint detection entry) — the automated checks above only prove the
+   container is healthy and serving HTTP, not that a specific frontend feature renders correctly.
+
+Result of this run: container `sub2api` recreated on the new image, reports `(healthy)`, and was already
+serving live gateway traffic (chat completions requests visible in logs) within seconds of starting.
+Health check returned `200`. Old compose file backed up at
+`/opt/sub2api-deploy/docker-compose.yml.bak-20261225-165126` on vps-new (rollback: restore that file and
+`docker compose up -d sub2api` again).
+
+### Why fork + GHCR Actions beats other upgrade options (final decision)
+
+Considered three ways to keep vps-new updated against our customized sub2api:
+
+- **Patch the upstream image in place / cherry-pick onto `weishaw/sub2api` releases**: rejected — no
+  stable place to publish our own image without a registry presence of our own anyway, and every upstream
+  release would need our patch reapplied and rebuilt manually with no CI.
+- **Keep relying on the app's built-in self-updater (`UPDATE_GITHUB_TOKEN` / self-update check)** pointed
+  at upstream: rejected outright — this is the landmine already fixed in `06dfabb20`. It would silently
+  overwrite our custom binary (frontend fingerprint feature, self-update fix itself) with a stock upstream
+  release the moment someone clicked "update" in the admin UI.
+- **Fork (`Totti0135/sub2api`) + our own GitHub Actions building `custom-main` straight to our own GHCR
+  namespace, deployed via a digest-pinned `docker-compose.yml`** (chosen): gives us full CI (frontend
+  build, Go build, security scan) on every change, a durable public image we fully control, digest pinning
+  for safe/auditable rollback, and a clean path to periodically sync upstream by merging
+  `Wei-Shaw/sub2api:main` into our `custom-main` and letting CI rebuild — no manual image surgery, no
+  dependence on upstream's release cadence or registry.
+
+To pull future upstream changes: `git fetch upstream && git checkout custom-main && git merge upstream/main`,
+resolve conflicts (expect friction in `update_service.go` and the account page where our additions live),
+rerun `go build ./... && go test ./...` and the frontend `pnpm run build`, push, then follow the runbook above.
