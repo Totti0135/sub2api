@@ -194,3 +194,38 @@ Considered three ways to keep vps-new updated against our customized sub2api:
 To pull future upstream changes: `git fetch upstream && git checkout custom-main && git merge upstream/main`,
 resolve conflicts (expect friction in `update_service.go` and the account page where our additions live),
 rerun `go build ./... && go test ./...` and the frontend `pnpm run build`, push, then follow the runbook above.
+
+
+## 2026-12-25 (later): fixed fingerprint probe sending wrong prompt to the model
+
+**Symptom**: using the model-fingerprint probe on an account returned a generic chatty reply
+(e.g. "Hey! What are we working on today?") instead of the model's answer to ModelTrace's
+random-integer challenge, making the fingerprint meaningless.
+
+**Root cause**: the admin test-connection endpoint (`POST /admin/accounts/:id/test`) already
+accepted a `prompt` field end-to-end at the HTTP/service dispatch layer, but several of the
+concrete probe implementations it dispatches to never used it -- they built their payload with
+a hardcoded `"hi"` (or the fixed Claude Code system prompt) regardless of what was passed in.
+Affected paths: the main Claude probe (OAuth + API key + Bedrock + Vertex service account), the
+main OpenAI Responses probe, and the CN-adaptive/model-routed secondary native-endpoint checks
+(Anthropic + Responses). This is exactly the contract already documented and tested for every
+*other* platform (see account_test_service_antigravity_test.go's
+TestAntigravityBuildGeminiTestRequest_UsesPromptAndRoomToAnswer comment: "every other
+platform's connection test sends the admin's prompt... and lets the model answer") -- these
+paths were the exceptions, not an intentional design choice.
+
+**Fix** (commit 817a69efb): threaded `prompt` through every payload builder / probe function
+that was dropping it (createTestPayload, createClaudeAccountTestPayload,
+buildBedrockTestPayload, createOpenAITestPayload, testClaudeAccountConnection and its
+Bedrock/Vertex sub-paths, testCNProviderAnthropicConnection,
+testCNProviderAdaptiveAnthropicConnection, testCNProviderAdaptiveResponsesConnection,
+testNativeResponsesConnection), plus the two dispatch call sites that fall through to the
+Claude tester. Every path defaults to "hi" when prompt is empty, so the existing manual
+"Test Connection" button behavior is unchanged. Left untouched on purpose:
+AccountUsageService.probeOpenAICodexSnapshot (an unrelated Codex usage-snapshot probe) now
+explicitly passes "" to keep its behavior pinned.
+
+Verified: go build ./..., go vet ./..., and go test ./internal/service/... filtered to
+every touched function family -- all green, zero failures. Rebuilt via the usual
+custom-main -> Actions -> GHCR flow and redeployed to vps-new (new digest
+sha256:5e56440d48ae...); container healthy, clean boot log, health check 200.
