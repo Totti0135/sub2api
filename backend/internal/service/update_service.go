@@ -32,7 +32,13 @@ var (
 const (
 	updateCacheKey = "update_check_cache"
 	updateCacheTTL = 1200 // 20 minutes
-	githubRepo     = "Wei-Shaw/sub2api"
+	// Custom fork: point the online-update check at our own fork instead of
+	// upstream. Our fork does not publish GitHub Releases, so this check
+	// safely resolves to "no update available" (404 on /releases/latest)
+	// rather than ever discovering an upstream release and offering to
+	// download + swap in the *official* binary over our customized build.
+	// See docs/CUSTOM_FORK_MAINTENANCE.md for the full rationale.
+	githubRepo = "Totti0135/sub2api"
 
 	// Security: allowed download domains for updates
 	allowedDownloadHost = "github.com"
