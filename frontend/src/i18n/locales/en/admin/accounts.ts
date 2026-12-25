@@ -1755,6 +1755,27 @@ export default {
       videoReceived: 'Received test video #{count}',
       // Stats Modal
       viewStats: 'View Stats',
+      // Model Fingerprint Diagnostics (ModelTrace-based)
+      modelFingerprint: 'Model Fingerprint Check',
+      fingerprint: {
+        title: 'Model Fingerprint Check',
+        intro: 'Sends 3 independent "random number" challenges to this account and compares the digit-generation statistics against known models, using the open-source ModelTrace algorithm, to infer which model is actually behind this account. Results are for reference only, not definitive proof.',
+        disclaimer: 'The fingerprint bank currently only covers GPT and Claude model families; accounts on other providers are correctly reported as "undetermined" rather than misclassified. Source: ',
+        start: 'Start Check',
+        retest: 'Run Again',
+        probing: 'Sending challenge {current}/{total}...',
+        probingHint: 'Each challenge asks the model to output 300+ numbers; this may take a moment. Please keep this window open.',
+        analyzing: 'Scoring locally...',
+        mismatchTitle: '⚠️ Result does not match the configured account',
+        mismatchBody: 'The account is configured as platform {platform}, but the fingerprint check indicates the {detected} model family actually responded. This account may have been swapped to a different upstream model — please verify.',
+        acceptedTitle: 'Detected: {model}',
+        acceptedBody: "Confidence ~{probability}, consistent with the account's current configuration.",
+        rejectedTitle: 'Could not determine a specific model',
+        rejectedBody: 'Not enough evidence for a reliable call — the account may be using a model outside the fingerprint bank.',
+        unknownSource: 'Out-of-bank / unknown source',
+        candidate: 'Candidate',
+        probability: 'Probability'
+      },
       usageStatistics: 'Usage Statistics',
       last30DaysUsage: 'Last 30 days usage statistics (based on actual usage days)',
       stats: {
