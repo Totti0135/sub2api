@@ -1854,6 +1854,27 @@ export default {
       videoReceived: '已收到第 {count} 段测试视频',
       // Stats Modal
       viewStats: '查看统计',
+      // Model Fingerprint Diagnostics (ModelTrace-based)
+      modelFingerprint: '模型指纹检测',
+      fingerprint: {
+        title: '模型指纹检测',
+        intro: '基于 ModelTrace 的开源算法，向该账号发送 3 条独立的“随机数”挑战，并对比已知模型的数字生成统计指纹，判断账号背后实际在跑哪个模型。结果仅供参考，不是决定性证据。',
+        disclaimer: '指纹库目前只覆盖 GPT 与 Claude 系列模型；其他厂商账号会被正确识别为“无法判定”，而不是误判。数据来源：',
+        start: '开始检测',
+        retest: '重新检测',
+        probing: '正在发送第 {current}/{total} 条挑战……',
+        probingHint: '每条挑战约需模型输出 300 余个数字，请耐心等待，请勿关闭窗口。',
+        analyzing: '正在本地计算指纹……',
+        mismatchTitle: '⚠️ 检测结果与账号配置不一致',
+        mismatchBody: '账号配置的平台为 {platform}，但指纹检测结果显示实际响应的是 {detected} 系列模型。该账号可能被上游偷换了模型，建议进一步核实。',
+        acceptedTitle: '检测结果：{model}',
+        acceptedBody: '置信概率约 {probability}，结果与账号当前配置一致。',
+        rejectedTitle: '未能确定具体型号',
+        rejectedBody: '证据不足以给出可靠判断，可能是该账号使用的模型不在指纹库覆盖范围内。',
+        unknownSource: '库外/未知来源',
+        candidate: '候选模型',
+        probability: '概率'
+      },
       usageStatistics: '使用统计',
       last30DaysUsage: '近30天使用统计（日均基于实际使用天数）',
       stats: {

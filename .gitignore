@@ -26,6 +26,11 @@ coverage.html
 # 依赖（使用 go mod）
 vendor/
 
+# 上面的 vendor/ 规则本意是忽略 Go 的依赖目录，但会误伤前端的第三方源码存放目录；
+# 显式放行 ModelTrace 探针的 vendored 代码（MIT 许可，见该目录下 LICENSE-ModelTrace）。
+!frontend/src/vendor/
+!frontend/src/vendor/**
+
 # Go 编译缓存
 backend/.gocache/
 
