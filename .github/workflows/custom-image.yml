@@ -1,0 +1,67 @@
+name: Build & publish custom fork image
+
+# Builds this fork's custom-main branch (upstream + our features, e.g. the
+# ModelTrace model-fingerprint probe) into a Docker image and publishes it to
+# GHCR under our own account, so vps-new (and any other deployment) can
+# `docker compose pull` our build instead of the upstream `weishaw/sub2api`
+# image. See docs/CUSTOM_FORK_MAINTENANCE.md for the full upgrade workflow.
+
+on:
+  push:
+    branches:
+      - custom-main
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/totti0135/sub2api
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute tags
+        id: meta
+        run: |
+          short_sha="$(echo "${{ github.sha }}" | cut -c1-12)"
+          echo "version=custom-$(date -u +%Y%m%d)-${short_sha}" >> "$GITHUB_OUTPUT"
+          echo "sha_tag=custom-main-${short_sha}" >> "$GITHUB_OUTPUT"
+
+      # vps-new (our only current deployment target) is linux/amd64 only, so
+      # we only build that platform to keep CI fast. Add linux/arm64 to the
+      # `platforms` line below (and a QEMU setup step) if a future deployment
+      # target needs it.
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          platforms: linux/amd64
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+            COMMIT=${{ github.sha }}
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ steps.meta.outputs.sha_tag }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Summary
+        run: |
+          echo "Pushed ${{ env.IMAGE }}:latest and ${{ env.IMAGE }}:${{ steps.meta.outputs.sha_tag }}" >> "$GITHUB_STEP_SUMMARY"
