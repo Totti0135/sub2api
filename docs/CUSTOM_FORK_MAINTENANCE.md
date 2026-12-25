@@ -96,3 +96,38 @@ GitHub Release，并下载官方原版二进制替换掉当前正在运行的进
 - 入口：账号管理页「操作」菜单新增「模型指纹检测」。
 - 覆盖范围：不限制 platform,所有账号都显示入口（指纹库只覆盖 GPT/Claude,其他 platform 会显示
   「暂不支持」提示,而不是隐藏入口）。
+- 体积处理：指纹库数据 `unified_bank.json`（约 3MB）放在 `frontend/public/modeltrace/`,运行时才
+  `fetch`,不打进主 JS；`fingerprint-core.js` / `challenge-browser.js`（vendored 源码约 120KB）
+  在 `useModelFingerprint.ts` 里用动态 `import()` 懒加载,构建后会被 Vite 拆成独立的
+  `fingerprint-core-*.js` / `challenge-browser-*.js` chunk,只有管理员真正点开检测弹窗才下载,
+  不影响账号管理页本身的加载体积。
+- 验证：`pnpm run typecheck`（通过）、`pnpm run build`（通过,确认 `unified_bank.json` 和上述两个
+  懒加载 chunk 都正常出现在 `backend/internal/web/dist/`）、现有账号相关 vitest 用例
+  （`AccountActionMenu.*.spec.ts`、`AccountTestModal.spec.ts`、`AccountsView.lite.spec.ts`,共 5
+  个文件 47 个用例全部通过,未新增回归）。
+- 已提交：`feature/model-fingerprint-detection`（commit `d3ef9c66b`）→ 合并进 `custom-main`
+  （merge commit `348cd2691`）→ 已推送到 `origin`。
+
+### ⚠️ 顺带修的坑：`.gitignore` 里的 `vendor/` 规则会吞掉前端 vendored 代码
+
+仓库根 `.gitignore` 里为 Go 后端依赖写的 `vendor/` 规则没有加路径前缀,默认会匹配仓库任意层级下
+名为 `vendor` 的目录——包括这次新增的 `frontend/src/vendor/modeltrace/`。如果不处理,这些
+vendored 源码文件会被 `git status` 悄悄忽略掉,看起来“已经写好了”,但实际上永远不会被提交,
+别人 clone 下来这个功能会直接报错（模块找不到）。
+
+已经加了白名单修复（搜 `.gitignore` 里 `frontend/src/vendor/` 那两行 `!` 开头的规则）。
+**以后在 `frontend/src/vendor/` 之外的路径再放前端 vendored 代码时,记得检查一下是否也被这条
+`vendor/` 规则误伤。**
+
+### ⚠️ 顺带发现但没有采用的改动：`pnpm install --no-frozen-lockfile` 产生的 lockfile 漂移
+
+为了跑 `pnpm install`（解决 `approve-builds` 交互式审批 esbuild/vue-demi）,中途用过
+`--no-frozen-lockfile`,这会导致 `frontend/pnpm-lock.yaml` 产生大量和本次功能无关的漂移,其中包括
+**移除了 `overrides` 里的安全版本锁定**（js-cookie/form-data/postcss/dompurify 等）以及个别包的
+版本号变化（如 `marked` 17.0.1→17.0.6）。这类改动风险较高（可能重新引入已知漏洞或引入未经测试的
+版本升级）,和这次功能完全无关,**最终没有提交**,已用 `git checkout -- frontend/package.json
+frontend/pnpm-lock.yaml` 还原。只保留了必要的 `frontend/pnpm-workspace.yaml`（`allowBuilds`
+审批列表,避免每次 `pnpm install` 都要交互式审批 esbuild/vue-demi 的 postinstall 脚本）。
+
+**结论：以后升级依赖版本（含安全补丁）要单独开一次 PR,明确看 diff,不要和功能开发混在一起,
+更不要图省事用 `--no-frozen-lockfile` 之后直接把整份 lockfile diff 提交。**
