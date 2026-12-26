@@ -295,3 +295,53 @@ landmine"). Consequences:
   NOT wired to the one-click binary-swap `PerformUpdate` path, to avoid
   recreating the same landmine. Not implemented yet -- raise it as a
   follow-up if desired.
+
+
+## 2026-12-26 (later): read-only "upstream has a newer version" notice
+
+**Ask**: the self-update check was deliberately repointed at our own fork
+(no GitHub Releases -> always "up to date"), which correctly disabled the
+one-click binary-swap risk, but also meant we'd never be told when upstream
+cuts a release worth merging in. Wanted a notice back, without reopening
+that risk.
+
+**Design**: added a second, fully independent check inside the SAME
+`UpdateService.CheckUpdate` call:
+- `upstreamGithubRepo = "Wei-Shaw/sub2api"` (real upstream) vs. `githubRepo
+  = "Totti0135/sub2api"` (our fork, drives the self-update/rollback flow).
+- New `UpdateService.checkUpstreamVersion` does a best-effort
+  `FetchLatestRelease` against upstream only, never calls
+  `applyReleaseAssets`/`PerformUpdate`, and a failure there never fails the
+  self-check.
+- `UpdateInfo` gained `UpstreamLatestVersion` / `HasUpstreamUpdate` /
+  `UpstreamReleaseURL`, fully separate from `LatestVersion` / `HasUpdate` /
+  `ReleaseInfo` (which stay scoped to our fork, always reporting no update).
+- Both results are merged into one struct and cached together under the
+  existing single-slot Redis key (`update:latest`), so the upstream lookup
+  is bounded to once per 20 min cache TTL / explicit refresh, not once per
+  page load.
+- Frontend (`VersionBadge.vue` top-left badge): a separate blue pulsing dot
+  (amber dot is reserved for `hasUpdate`, which never fires on our fork) and
+  a dropdown card linking to upstream's release page when
+  `hasUpstreamUpdate` is true. Purely a link -- no update/download button is
+  rendered for it. Wired through `frontend/src/stores/app.ts`
+  (`upstreamLatestVersion` / `hasUpstreamUpdate` / `upstreamReleaseUrl`) and
+  `frontend/src/api/admin/system.ts`'s `VersionInfo` type. New i18n keys:
+  `version.upstreamUpdateAvailable`, `version.upstreamLatestVersion` (en +
+  zh).
+
+**Invariant to preserve on future upstream merges**: `checkUpstreamVersion`
+must stay wired only to display fields. Never pass its result to
+`applyReleaseAssets`, `PerformUpdate`, or any download path -- that would
+recreate the exact landmine `githubRepo` was repointed to avoid (fixed in
+commit `06dfabb20`, see the 2026-12-25 entry above).
+
+Verified: `go build ./...`, `go vet ./internal/service/...`, `go test -tags
+unit ./internal/service/... -run TestUpdateService` and `./internal/handler/
+admin/... -run System` all green (existing stub GitHub client ignores the
+repo argument and returns the same fixture release for both calls, so no
+test needed updating). Frontend: `pnpm run typecheck`, `pnpm run build`,
+and the `VersionBadge`/`app` store spec files all green. Rebuilt via the
+usual `custom-main` -> Actions -> GHCR flow and redeployed to vps-new (new
+digest `sha256:67b06a258f02...`); container healthy, version line reads
+`Sub2API 0.2.32 (commit: 338f11bbe..., built: ...)`, health check 200.
