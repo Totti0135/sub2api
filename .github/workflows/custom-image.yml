@@ -39,7 +39,6 @@ jobs:
         id: meta
         run: |
           short_sha="$(echo "${{ github.sha }}" | cut -c1-12)"
-          echo "version=custom-$(date -u +%Y%m%d)-${short_sha}" >> "$GITHUB_OUTPUT"
           echo "sha_tag=custom-main-${short_sha}" >> "$GITHUB_OUTPUT"
 
       # vps-new (our only current deployment target) is linux/amd64 only, so
@@ -54,7 +53,6 @@ jobs:
           push: true
           platforms: linux/amd64
           build-args: |
-            VERSION=${{ steps.meta.outputs.version }}
             COMMIT=${{ github.sha }}
           tags: |
             ${{ env.IMAGE }}:latest
