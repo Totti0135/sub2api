@@ -23,6 +23,8 @@ export default {
     latestVersion: 'Latest Version',
     upToDate: "You're running the latest version.",
     updateAvailable: 'A new version is available!',
+    upstreamUpdateAvailable: 'Upstream has a newer version',
+    upstreamLatestVersion: 'Upstream latest version',
     releaseNotes: 'Release Notes',
     noReleaseNotes: 'No release notes',
     viewUpdate: 'View Update',

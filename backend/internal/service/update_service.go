@@ -40,6 +40,14 @@ const (
 	// See docs/CUSTOM_FORK_MAINTENANCE.md for the full rationale.
 	githubRepo = "Totti0135/sub2api"
 
+	// Display-only, read-only lookup target for the real upstream project.
+	// Used solely to tell the admin "upstream has a newer version" in the UI;
+	// it must NEVER be wired into PerformUpdate/applyReleaseAssets (that would
+	// recreate the exact landmine githubRepo above was changed to avoid: this
+	// fork silently downloading and installing upstream's unmodified binary).
+	// See docs/CUSTOM_FORK_MAINTENANCE.md.
+	upstreamGithubRepo = "Wei-Shaw/sub2api"
+
 	// Security: allowed download domains for updates
 	allowedDownloadHost = "github.com"
 	allowedAssetHost    = "objects.githubusercontent.com"
@@ -98,6 +106,14 @@ type UpdateInfo struct {
 	Cached         bool         `json:"cached"`
 	Warning        string       `json:"warning,omitempty"`
 	BuildType      string       `json:"build_type"` // "source" or "release"
+
+	// Upstream fields are a separate, read-only, display-only comparison
+	// against the real upstream project (upstreamGithubRepo). They never
+	// feed HasUpdate/ReleaseInfo above and are never consulted by
+	// PerformUpdate/applyReleaseAssets.
+	UpstreamLatestVersion string `json:"upstream_latest_version,omitempty"`
+	HasUpstreamUpdate     bool   `json:"has_upstream_update"`
+	UpstreamReleaseURL    string `json:"upstream_release_url,omitempty"`
 }
 
 // ReleaseInfo contains GitHub release details
@@ -158,13 +174,22 @@ func (s *UpdateService) CheckUpdate(ctx context.Context, force bool) (*UpdateInf
 			cached.Warning = "Using cached data: " + err.Error()
 			return cached, nil
 		}
-		return &UpdateInfo{
+		info = &UpdateInfo{
 			CurrentVersion: s.currentVersion,
 			LatestVersion:  s.currentVersion,
 			HasUpdate:      false,
 			Warning:        err.Error(),
 			BuildType:      s.buildType,
-		}, nil
+		}
+	}
+
+	// Upstream version check: separate, read-only, display-only lookup
+	// against the real upstream repo (see upstreamGithubRepo's doc comment).
+	// Best-effort — a failure here must never fail the self-check above.
+	if upstreamVersion, upstreamURL, upErr := s.checkUpstreamVersion(ctx); upErr == nil {
+		info.UpstreamLatestVersion = upstreamVersion
+		info.UpstreamReleaseURL = upstreamURL
+		info.HasUpstreamUpdate = compareVersions(s.currentVersion, upstreamVersion) < 0
 	}
 
 	// Cache result
@@ -483,6 +508,19 @@ func (s *UpdateService) fetchLatestRelease(ctx context.Context) (*UpdateInfo, er
 	}, nil
 }
 
+// checkUpstreamVersion performs a best-effort, read-only lookup of the real
+// upstream project's latest release, purely so the UI can tell the admin
+// "upstream has a newer version". It is intentionally separate from
+// fetchLatestRelease above and from PerformUpdate/applyReleaseAssets: this
+// result must never be used to download or install anything.
+func (s *UpdateService) checkUpstreamVersion(ctx context.Context) (version, htmlURL string, err error) {
+	release, err := s.githubClient.FetchLatestRelease(ctx, upstreamGithubRepo)
+	if err != nil {
+		return "", "", err
+	}
+	return strings.TrimPrefix(release.TagName, "v"), release.HTMLURL, nil
+}
+
 func (s *UpdateService) downloadFile(ctx context.Context, downloadURL, dest string) error {
 	return s.githubClient.DownloadFile(ctx, downloadURL, dest, maxDownloadSize)
 }
@@ -707,6 +745,8 @@ func (s *UpdateService) getFromCache(ctx context.Context) (*UpdateInfo, error) {
 		Latest      string       `json:"latest"`
 		ReleaseInfo *ReleaseInfo `json:"release_info"`
 		Timestamp   int64        `json:"timestamp"`
+		Upstream    string       `json:"upstream,omitempty"`
+		UpstreamURL string       `json:"upstream_url,omitempty"`
 	}
 	if err := json.Unmarshal([]byte(data), &cached); err != nil {
 		return nil, err
@@ -716,14 +756,20 @@ func (s *UpdateService) getFromCache(ctx context.Context) (*UpdateInfo, error) {
 		return nil, fmt.Errorf("cache expired")
 	}
 
-	return &UpdateInfo{
+	info := &UpdateInfo{
 		CurrentVersion: s.currentVersion,
 		LatestVersion:  cached.Latest,
 		HasUpdate:      compareVersions(s.currentVersion, cached.Latest) < 0,
 		ReleaseInfo:    cached.ReleaseInfo,
 		Cached:         true,
 		BuildType:      s.buildType,
-	}, nil
+	}
+	if cached.Upstream != "" {
+		info.UpstreamLatestVersion = cached.Upstream
+		info.UpstreamReleaseURL = cached.UpstreamURL
+		info.HasUpstreamUpdate = compareVersions(s.currentVersion, cached.Upstream) < 0
+	}
+	return info, nil
 }
 
 func (s *UpdateService) saveToCache(ctx context.Context, info *UpdateInfo) {
@@ -731,10 +777,14 @@ func (s *UpdateService) saveToCache(ctx context.Context, info *UpdateInfo) {
 		Latest      string       `json:"latest"`
 		ReleaseInfo *ReleaseInfo `json:"release_info"`
 		Timestamp   int64        `json:"timestamp"`
+		Upstream    string       `json:"upstream,omitempty"`
+		UpstreamURL string       `json:"upstream_url,omitempty"`
 	}{
 		Latest:      info.LatestVersion,
 		ReleaseInfo: info.ReleaseInfo,
 		Timestamp:   time.Now().Unix(),
+		Upstream:    info.UpstreamLatestVersion,
+		UpstreamURL: info.UpstreamReleaseURL,
 	}
 
 	data, _ := json.Marshal(cacheData)

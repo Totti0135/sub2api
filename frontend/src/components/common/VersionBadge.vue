@@ -8,9 +8,17 @@
         :class="[
           hasUpdate
             ? 'bg-amber-100 text-amber-700 hover:bg-amber-200 dark:bg-amber-900/30 dark:text-amber-400 dark:hover:bg-amber-900/50'
-            : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-dark-800 dark:text-dark-400 dark:hover:bg-dark-700'
+            : hasUpstreamUpdate
+              ? 'bg-blue-100 text-blue-700 hover:bg-blue-200 dark:bg-blue-900/30 dark:text-blue-400 dark:hover:bg-blue-900/50'
+              : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-dark-800 dark:text-dark-400 dark:hover:bg-dark-700'
         ]"
-        :title="hasUpdate ? t('version.updateAvailable') : t('version.upToDate')"
+        :title="
+          hasUpdate
+            ? t('version.updateAvailable')
+            : hasUpstreamUpdate
+              ? t('version.upstreamUpdateAvailable')
+              : t('version.upToDate')
+        "
       >
         <span v-if="currentVersion" class="font-medium">v{{ currentVersion }}</span>
         <span
@@ -23,6 +31,13 @@
             class="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75"
           ></span>
           <span class="relative inline-flex h-2 w-2 rounded-full bg-amber-500"></span>
+        </span>
+        <!-- Upstream-only indicator: informational, no self binary swap involved -->
+        <span v-else-if="hasUpstreamUpdate" class="relative flex h-2 w-2">
+          <span
+            class="absolute inline-flex h-full w-full animate-ping rounded-full bg-blue-400 opacity-75"
+          ></span>
+          <span class="relative inline-flex h-2 w-2 rounded-full bg-blue-500"></span>
         </span>
       </button>
 
@@ -113,6 +128,38 @@
                   }}
                 </p>
               </div>
+
+              <!-- Upstream-only notice: read-only, display-only. Shown
+                   regardless of hasUpdate/build type — it never offers to
+                   download or install anything, just links to upstream's
+                   release notes so the admin knows there's something worth
+                   merging into this fork later. -->
+              <a
+                v-if="hasUpstreamUpdate"
+                :href="upstreamReleaseUrl || `https://github.com/${GITHUB_REPO}/releases/latest`"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="group mb-3 flex items-center gap-3 rounded-lg border border-blue-200 bg-blue-50 p-3 transition-colors hover:bg-blue-100 dark:border-blue-800/50 dark:bg-blue-900/20 dark:hover:bg-blue-900/30"
+              >
+                <div
+                  class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-blue-100 dark:bg-blue-900/50"
+                >
+                  <Icon
+                    name="externalLink"
+                    size="sm"
+                    :stroke-width="2"
+                    class="text-blue-600 dark:text-blue-400"
+                  />
+                </div>
+                <div class="min-w-0 flex-1">
+                  <p class="text-sm font-medium text-blue-700 dark:text-blue-300">
+                    {{ t('version.upstreamUpdateAvailable') }}
+                  </p>
+                  <p class="text-xs text-blue-600/70 dark:text-blue-400/70">
+                    {{ t('version.upstreamLatestVersion') }}: v{{ upstreamLatestVersion }}
+                  </p>
+                </div>
+              </a>
 
               <!-- Priority 1: Update error (must check before hasUpdate) -->
               <div v-if="updateError" class="space-y-2">
@@ -677,6 +724,15 @@ const latestVersion = computed(() => appStore.latestVersion)
 const hasUpdate = computed(() => appStore.hasUpdate)
 const releaseInfo = computed(() => appStore.releaseInfo)
 const buildType = computed(() => appStore.buildType)
+
+// Separate, read-only, display-only comparison against the real upstream
+// project (Wei-Shaw/sub2api). Never drives hasUpdate/releaseInfo above and
+// is unrelated to the one-click update/rollback flow — it's purely so the
+// admin knows upstream cut a new release worth considering for the next
+// manual merge into this fork.
+const hasUpstreamUpdate = computed(() => appStore.hasUpstreamUpdate)
+const upstreamLatestVersion = computed(() => appStore.upstreamLatestVersion)
+const upstreamReleaseUrl = computed(() => appStore.upstreamReleaseUrl)
 
 // Update process states (local to this component)
 const updating = ref(false)

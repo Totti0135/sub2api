@@ -44,6 +44,13 @@ export const useAppStore = defineStore('app', () => {
   const buildType = ref<string>('source')
   const releaseInfo = ref<ReleaseInfo | null>(null)
 
+  // Separate, read-only, display-only comparison against the real upstream
+  // project — never drives hasUpdate/releaseInfo above and is unrelated to
+  // the one-click update/rollback flow.
+  const upstreamLatestVersion = ref<string>('')
+  const hasUpstreamUpdate = ref<boolean>(false)
+  const upstreamReleaseUrl = ref<string>('')
+
   // Auto-incrementing ID for toasts
   let toastIdCounter = 0
 
@@ -249,7 +256,10 @@ export const useAppStore = defineStore('app', () => {
         has_update: hasUpdate.value,
         build_type: buildType.value,
         release_info: releaseInfo.value || undefined,
-        cached: true
+        cached: true,
+        upstream_latest_version: upstreamLatestVersion.value || undefined,
+        has_upstream_update: hasUpstreamUpdate.value,
+        upstream_release_url: upstreamReleaseUrl.value || undefined
       }
     }
 
@@ -266,6 +276,9 @@ export const useAppStore = defineStore('app', () => {
       hasUpdate.value = data.has_update
       buildType.value = data.build_type || 'source'
       releaseInfo.value = data.release_info || null
+      upstreamLatestVersion.value = data.upstream_latest_version || ''
+      hasUpstreamUpdate.value = data.has_upstream_update || false
+      upstreamReleaseUrl.value = data.upstream_release_url || ''
       versionLoaded.value = true
       return data
     } catch (error) {
@@ -463,6 +476,9 @@ export const useAppStore = defineStore('app', () => {
     hasUpdate,
     buildType,
     releaseInfo,
+    upstreamLatestVersion,
+    hasUpstreamUpdate,
+    upstreamReleaseUrl,
 
     // Computed
     hasActiveToasts,

@@ -19,6 +19,12 @@ export interface VersionInfo {
   cached: boolean
   warning?: string
   build_type: string // "source" for manual builds, "release" for CI builds
+  // Separate, read-only, display-only comparison against the real upstream
+  // project. Never drives has_update/release_info above and is unrelated
+  // to the one-click update/rollback flow.
+  upstream_latest_version?: string
+  has_upstream_update?: boolean
+  upstream_release_url?: string
 }
 
 /**
