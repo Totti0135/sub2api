@@ -229,3 +229,69 @@ Verified: go build ./..., go vet ./..., and go test ./internal/service/... filte
 every touched function family -- all green, zero failures. Rebuilt via the usual
 custom-main -> Actions -> GHCR flow and redeployed to vps-new (new digest
 sha256:5e56440d48ae...); container healthy, clean boot log, health check 200.
+
+
+## 2026-12-26: shortened the displayed version to match upstream
+
+**Symptom**: the app showed a long version string like
+`custom-20261225-817a69efbb5a` (date + 12-char commit hash) instead of a
+normal-looking version number.
+
+**Root cause**: `.github/workflows/custom-image.yml` computed its own
+`VERSION` build-arg (`custom-<date>-<short sha>`) and passed it into the
+Docker build. Per `backend/scripts/resolve-version.sh`'s precedence rule
+(build-arg VERSION > exact git tag > `backend/cmd/server/VERSION` file),
+that build-arg always won, overriding the much simpler fallback that was
+already sitting there: `backend/cmd/server/VERSION` (currently `0.2.32`),
+which tracks whatever upstream release our `custom-main` is currently based
+on.
+
+**Fix** (commit `efa348cb8`): removed the custom `VERSION=` build-arg (and
+its date/sha computation) from the workflow entirely. The Docker build now
+falls through resolve-version.sh's existing fallback and picks up the
+`VERSION` file, so the app simply reports the upstream version it's based
+on (e.g. `0.2.32`) with no custom suffix. `COMMIT` is still passed and shown
+in parentheses in the startup log line for traceability
+(`Sub2API 0.2.32 (commit: efa348c..., built: ...)`), it's just not part of
+the headline version number anymore.
+
+**Maintenance implication**: `backend/cmd/server/VERSION` is upstream's
+file; merging a new upstream release into `custom-main` will normally bring
+in upstream's bump of that file automatically, so this stays in sync without
+extra work on our part. If a future upstream merge does NOT touch that file
+for some reason, bump it manually to match the upstream tag being merged.
+
+Verified: rebuilt via the usual `custom-main` -> Actions -> GHCR flow,
+redeployed to vps-new (digest `sha256:bc60e359...`), confirmed via
+`docker exec sub2api /app/sub2api --version` -> `Sub2API 0.2.32 (commit:
+efa348cb8..., built: 2026-12-26T15:21:24Z)`. Container healthy, health
+check 200.
+
+## Online-update check: current behavior (as of this fork)
+
+The built-in "check for update" feature (top-left update banner /
+one-click self-update) is driven by `UpdateService.CheckUpdate`
+(`backend/internal/service/update_service.go`), which calls the GitHub
+Releases API for whatever repo is in the `githubRepo` constant. We
+repointed that constant from upstream (`Wei-Shaw/sub2api`) to our own fork
+(`Totti0135/sub2api`) -- see the 2026-12-25 entry above ("self-update
+landmine"). Consequences:
+
+- Our fork does not publish GitHub Releases (we only push Docker images via
+  Actions), so `GET /repos/Totti0135/sub2api/releases/latest` 404s. The
+  service treats that as a benign error and returns `HasUpdate: false`
+  (see the `CheckUpdate` fallback path), so **no update banner is ever
+  shown, period** -- not for our own commits, and not when upstream
+  (Wei-Shaw/sub2api) cuts a new release. This is intentional: the old
+  behavior (checking upstream directly) is exactly the landmine we removed,
+  because a user clicking "update now" would have downloaded and installed
+  upstream's unmodified official binary over our customized build, silently
+  discarding the fingerprint-detection feature and any other fork-only
+  code.
+- There is currently no separate, read-only "upstream has a newer version"
+  indicator. If that's wanted later, it would need to be a new, distinct
+  check (e.g. compare `backend/cmd/server/VERSION` against
+  `Wei-Shaw/sub2api`'s latest tag, purely for display) that is explicitly
+  NOT wired to the one-click binary-swap `PerformUpdate` path, to avoid
+  recreating the same landmine. Not implemented yet -- raise it as a
+  follow-up if desired.
