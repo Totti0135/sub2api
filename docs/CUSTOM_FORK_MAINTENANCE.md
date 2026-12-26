@@ -345,3 +345,36 @@ and the `VersionBadge`/`app` store spec files all green. Rebuilt via the
 usual `custom-main` -> Actions -> GHCR flow and redeployed to vps-new (new
 digest `sha256:67b06a258f02...`); container healthy, version line reads
 `Sub2API 0.2.32 (commit: 338f11bbe..., built: ...)`, health check 200.
+
+## 2026-12-27: synced custom-main with upstream (101 commits) and redeployed
+
+Ran the standard "pull future upstream changes" runbook end-to-end, no feature work this time
+-- just catching `custom-main` up with everything upstream shipped since the fork point.
+
+**Sync**: `git checkout main && git fetch upstream && git merge --ff-only upstream/main` advanced
+`main` from `7c874acaf` to `c14f577e8` (101 commits, still `v0.2.32` as the latest upstream tag --
+no new tag cut yet, just commits past it) and pushed to `origin/main`. Then
+`git checkout custom-main && git merge main --no-edit` merged cleanly with **zero conflicts**
+(merge commit `156511dbb`) -- none of the 101 upstream commits touched the files our fork-only
+code lives in (`update_service.go`, the account page, etc.) this time.
+
+**Verification** before pushing: `go build ./...` and `go vet ./...` clean; `go test ./...` full
+suite green (zero failures, longest package `internal/service` at ~167s); frontend
+`pnpm run typecheck` clean; `pnpm run build` succeeded and `unified_bank.json` +
+`fingerprint-core-*.js` / `challenge-browser-*.js` chunks confirmed present in
+`backend/internal/web/dist/`.
+
+**Build & deploy**: pushed `custom-main` -> Actions run `51978823315` (`custom-image.yml`, `gh run
+list/watch --repo Totti0135/sub2api`) built and pushed in 3m30s. On vps-new (`ssh new-vps`,
+`/opt/sub2api-deploy`): pulled `ghcr.io/totti0135/sub2api:latest`, new digest
+`sha256:1af0ca79d30c2e4a63b107750f4b90fdd0030b8a22a56105226a5f8ee93881b0`; backed up compose file
+to `docker-compose.yml.bak-20261227-010109`, pinned the `sub2api` service to the new digest,
+`docker compose up -d sub2api`. Result: container `sub2api` recreated, `(healthy)`, clean boot
+log (`Sub2API 0.2.32 (commit: 156511dbb..., built: 2026-12-26T16:58:32Z)`), health check `200`.
+Rollback if needed: restore `docker-compose.yml.bak-20261227-010109` and `docker compose up -d
+sub2api` again.
+
+**Not done yet**: did not manually spot-check the UI in a browser after this deploy (no browser
+access in this session) -- per the existing runbook note, that's still worth doing once someone
+is at the admin UI, especially the account-management -> model-fingerprint-detection entry, since
+automated checks only prove the container is healthy and serving HTTP.
