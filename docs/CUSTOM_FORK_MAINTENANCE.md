@@ -378,3 +378,18 @@ sub2api` again.
 access in this session) -- per the existing runbook note, that's still worth doing once someone
 is at the admin UI, especially the account-management -> model-fingerprint-detection entry, since
 automated checks only prove the container is healthy and serving HTTP.
+
+## 2026-12-27 (follow-up): synced custom-main with upstream v0.2.33 (56 commits) and redeployed to new-vps
+
+- Upstream had advanced 56 commits past the previous sync (merge commit `156511dbb`), cutting tag `v0.2.33` (`efc24fdc0`).
+- `git fetch upstream` -> `git checkout main && git merge --ff-only upstream/main` -> fast-forwarded cleanly to `efc24fdc0`, pushed to `origin/main`.
+- `git checkout custom-main && git merge main --no-edit` -> **clean merge, zero conflicts**, merge commit `de183a50c`. `backend/cmd/server/VERSION` now reads `0.2.33` (bumped by upstream as part of the merge, consistent with the "use upstream-aligned VERSION" decision from the prior sync).
+- Verified custom guardrails survived the merge unchanged:
+  - `backend/internal/service/update_service.go`: `githubRepo = "Totti0135/sub2api"` (self-update target, our fork only) and `upstreamGithubRepo = "Wei-Shaw/sub2api"` (read-only version-check source) both intact.
+  - `.github/workflows/custom-image.yml` still has no `VERSION=` build-arg override -> version keeps resolving from the VERSION file.
+- Verification: `go build ./...`, `go vet ./...`, and the full `go test -tags unit ./...` suite all green (an initial run showed spurious import failures from a stale/corrupted local `go build` cache on a handful of packages -- not a real merge regression, confirmed by re-running after the cache had settled, and by `go build`/`go vet` already passing clean on the identical tree). Frontend: `corepack prepare pnpm@9 --activate && pnpm run typecheck && pnpm run build` both green.
+- Pushed `custom-main` (`de183a50c`) to origin.
+- **CI anomaly discovered and resolved**: after pushing, GitHub Actions did not trigger any workflow run at all for the new commit (`total_count: 0` after ~20 min). Root cause: GitHub had disabled Actions for the repository at the platform level (`HTTP 422: Actions has been disabled for this repository` on `workflow_dispatch`), despite `repos/.../actions/permissions` reporting `enabled: true` and a `PUT` to force it back to `true` reporting success -- this is a platform-side suspension (commonly an automated abuse/usage-limit flag on forks), not a repo-setting toggle fixable via the API. The user re-enabled it from the GitHub web UI; afterwards `gh workflow run custom-image.yml --repo Totti0135/sub2api --ref custom-main` dispatched successfully (run `52126515319`) and completed with `conclusion: success`.
+  - **Takeaway for next time**: if a push to `custom-main` doesn't produce any workflow run within a couple of minutes, check for this platform-level disablement first (`gh api repos/Totti0135/sub2api/actions/workflows/<id>/dispatches` dry-run style, or just try `gh workflow run` and read the error) before assuming a webhook delivery glitch.
+- New image digest: `ghcr.io/totti0135/sub2api@sha256:4028c0114ade70cd9e1112b861f109862d8a152c1c27aa485fca885c9a94c6c3`.
+- Deployed to `new-vps` (`/opt/sub2api-deploy/docker-compose.yml`, service `sub2api`): backed up compose file, updated the `image:` digest pin, `docker compose up -d sub2api`. Verified: `docker ps` shows `sub2api` `Up ... (healthy)`, `curl localhost:8080/` returns `200`, and `docker exec sub2api /app/sub2api --version` reports `Sub2API 0.2.33 (commit: de183a50cb7f3fb9892300b794fa8ef288facc8f, built: 2026-12-27T15:00:25Z)`.
